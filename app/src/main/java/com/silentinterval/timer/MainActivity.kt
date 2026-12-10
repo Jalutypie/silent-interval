@@ -84,7 +84,7 @@ fun HomeScreen() {
                 if (left <= 0) break
                 delay(200)
             }
-            // TODO (step 3): play the chime here
+        ChimePlayer.play()
         }
         running = false
         finished = true
@@ -160,7 +160,8 @@ fun HomeScreen() {
                         ) { Text("Remove") }
                     }
                 }
-                TextButton(onClick = { durations.add("10") }) { Text("+ Add interval") }
+                TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
+                TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
             }
 
             Button(
