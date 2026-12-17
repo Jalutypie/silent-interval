@@ -160,7 +160,7 @@ fun HomeScreen() {
                         ) { Text("Remove") }
                     }
                 }
-                TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
+                TextButton(onClick = { durations.add("10") }) { Text("+ Add interval") }
                 TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
             }
 
