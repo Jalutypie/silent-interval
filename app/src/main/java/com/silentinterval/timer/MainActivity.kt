@@ -107,11 +107,13 @@ fun HomeScreen() {
                 )
             }) { Text("Stop") }
         }
-    } else {
+        } else {
+        val focusManager = LocalFocusManager.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp)
         ) {
             Text("Silent Interval", style = MaterialTheme.typography.headlineMedium)
@@ -130,42 +132,43 @@ fun HomeScreen() {
             }
             Spacer(Modifier.height(8.dp))
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                TimerState.durations.forEachIndexed { index, value ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = value,
-                            onValueChange = {
-                                TimerState.durations[index] = it.filter(Char::isDigit).take(4)
-                            },
-                            label = {
-                                Text(
-                                    "Interval ${index + 1} (${if (TimerState.useSeconds) "sec" else "min"})"
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = { TimerState.durations.removeAt(index) },
-                            enabled = TimerState.durations.size > 1
-                        ) { Text("Remove") }
-                    }
+            TimerState.durations.forEachIndexed { index, value ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = {
+                            TimerState.durations[index] = it.filter(Char::isDigit).take(4)
+                        },
+                        label = {
+                            Text(
+                                "Interval ${index + 1} (${if (TimerState.useSeconds) "sec" else "min"})"
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { focusManager.clearFocus() }
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { TimerState.durations.removeAt(index) },
+                        enabled = TimerState.durations.size > 1
+                    ) { Text("Remove") }
                 }
-                TextButton(onClick = { TimerState.durations.add("10") }) { Text("+ Add interval") }
-                TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
             }
+            TextButton(onClick = { TimerState.durations.add("10") }) { Text("+ Add interval") }
+            TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
 
+            Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
                     val unit = if (TimerState.useSeconds) 1 else 60
