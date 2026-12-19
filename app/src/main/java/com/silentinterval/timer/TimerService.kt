@@ -137,7 +137,7 @@ class TimerService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification))
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Silent Interval")
             .setContentText(text)
             .setOngoing(true)
