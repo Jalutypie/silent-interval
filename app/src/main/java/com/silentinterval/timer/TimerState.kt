@@ -27,6 +27,8 @@ object TimerState {
     var darkMode by mutableStateOf(false)
     var loud by mutableStateOf(false)
     var loop by mutableStateOf(false)
+    var keepAwake by mutableStateOf(true)
+    var inMiniWindow by mutableStateOf(false)
 
     // Presets
     val presets = mutableStateListOf<Preset>()
