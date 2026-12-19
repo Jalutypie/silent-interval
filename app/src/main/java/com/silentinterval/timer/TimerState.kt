@@ -1,5 +1,6 @@
 package com.silentinterval.timer
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -11,15 +12,37 @@ object TimerState {
     val durations = mutableStateListOf("10", "30", "10")
     var useSeconds by mutableStateOf(false)
 
+    // Options (saved on the phone)
+    var darkMode by mutableStateOf(false)
+    var loud by mutableStateOf(false)
+    var loop by mutableStateOf(false)
+
+    // Running state
     var running by mutableStateOf(false)
     var finished by mutableStateOf(false)
     var plan by mutableStateOf(listOf<Int>()) // seconds per interval
     var currentIndex by mutableIntStateOf(0)
     var remaining by mutableIntStateOf(0)
+    var round by mutableIntStateOf(1)
 
     // Keypad editing state
     var selected by mutableIntStateOf(0)
     var replaceNext by mutableStateOf(true) // next digit replaces the old value
+
+    fun loadSettings(context: Context, systemIsDark: Boolean) {
+        val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        darkMode = p.getBoolean("dark", systemIsDark)
+        loud = p.getBoolean("loud", false)
+        loop = p.getBoolean("loop", false)
+    }
+
+    fun saveSettings(context: Context) {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("dark", darkMode)
+            .putBoolean("loud", loud)
+            .putBoolean("loop", loop)
+            .apply()
+    }
 
     fun select(index: Int) {
         selected = index
