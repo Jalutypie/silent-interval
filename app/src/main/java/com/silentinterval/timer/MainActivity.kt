@@ -29,10 +29,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -42,10 +47,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -57,7 +67,7 @@ class MainActivity : ComponentActivity() {
         val systemIsDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-        TimerState.loadSettings(this, systemIsDark)
+        TimerState.load(this, systemIsDark)
 
         setContent {
             val dark = TimerState.darkMode
@@ -192,6 +202,8 @@ fun IntervalList(modifier: Modifier) {
             Text("All intervals done.")
         }
         Spacer(Modifier.height(12.dp))
+        PresetBar()
+        Spacer(Modifier.height(8.dp))
         OptionsRow()
         if (TimerState.loop) {
             Spacer(Modifier.height(4.dp))
@@ -201,7 +213,10 @@ fun IntervalList(modifier: Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(
                 checked = TimerState.useSeconds,
-                onCheckedChange = { TimerState.useSeconds = it }
+                onCheckedChange = {
+                    TimerState.useSeconds = it
+                    TimerState.persist()
+                }
             )
             Spacer(Modifier.width(8.dp))
             Text("Seconds instead of minutes (for testing)")
@@ -215,24 +230,136 @@ fun IntervalList(modifier: Modifier) {
 }
 
 @Composable
+fun PresetBar() {
+    var menuOpen by remember { mutableStateOf(false) }
+    var showNameDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    val selected = TimerState.presets.find { it.name == TimerState.selectedPreset }
+    val label = when {
+        selected == null -> "Presets"
+        TimerState.isModified() -> "${selected.name} *"
+        else -> selected.name
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text("▾")
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (TimerState.presets.isEmpty()) {
+                DropdownMenuItem(
+                    text = { Text("No presets saved yet") },
+                    onClick = {},
+                    enabled = false
+                )
+            }
+            TimerState.presets.forEach { p ->
+                DropdownMenuItem(
+                    text = { Text(p.name) },
+                    onClick = {
+                        TimerState.applyPreset(p)
+                        menuOpen = false
+                    }
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Save as new preset…") },
+                onClick = {
+                    menuOpen = false
+                    showNameDialog = true
+                }
+            )
+            if (selected != null) {
+                DropdownMenuItem(
+                    text = { Text("Save changes to \"${selected.name}\"") },
+                    onClick = {
+                        TimerState.saveToSelected()
+                        menuOpen = false
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete \"${selected.name}\"") },
+                    onClick = {
+                        menuOpen = false
+                        showDeleteDialog = true
+                    }
+                )
+            }
+        }
+    }
+
+    if (showNameDialog) {
+        var name by remember { mutableStateOf(TimerState.nextPresetName()) }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            title = { Text("Save preset") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(30) },
+                    label = { Text("Name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    TimerState.saveAsNew(name)
+                    showNameDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNameDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showDeleteDialog && selected != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete preset?") },
+            text = { Text("\"${selected.name}\" will be removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    TimerState.deleteSelected()
+                    showDeleteDialog = false
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
 fun OptionsRow() {
-    val context = LocalContext.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         OptionToggle(if (TimerState.darkMode) "Dark" else "Light", TimerState.darkMode) {
             TimerState.darkMode = !TimerState.darkMode
-            TimerState.saveSettings(context)
+            TimerState.persist()
         }
         OptionToggle(if (TimerState.loud) "Loud" else "Quiet", TimerState.loud) {
             TimerState.loud = !TimerState.loud
-            TimerState.saveSettings(context)
+            TimerState.persist()
             ChimePlayer.play(TimerState.loud) // preview of the sound you just chose
         }
         OptionToggle(if (TimerState.loop) "Loop" else "Once", TimerState.loop) {
             TimerState.loop = !TimerState.loop
-            TimerState.saveSettings(context)
+            TimerState.persist()
         }
     }
 }
