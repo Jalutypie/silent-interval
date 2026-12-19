@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !dark
                 controller.isAppearanceLightNavigationBars = !dark
             }
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(colorScheme = if (dark) SilentDark else SilentLight) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen()
                 }
