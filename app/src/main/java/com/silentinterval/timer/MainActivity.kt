@@ -1,11 +1,15 @@
 package com.silentinterval.timer
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -42,8 +46,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -69,18 +71,48 @@ class MainActivity : ComponentActivity() {
                 Configuration.UI_MODE_NIGHT_YES
         TimerState.load(this, systemIsDark)
 
+        addOnPictureInPictureModeChangedListener { info ->
+            TimerState.inMiniWindow = info.isInPictureInPictureMode
+        }
+
         setContent {
             val dark = TimerState.darkMode
+            val keepOn = TimerState.running && TimerState.keepAwake
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !dark
                 controller.isAppearanceLightNavigationBars = !dark
+                if (keepOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
             }
             MaterialTheme(colorScheme = if (dark) SilentDark else SilentLight) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen()
                 }
             }
+        }
+    }
+
+    /** Shrinks the app into a small floating window (picture-in-picture). */
+    fun enterMiniWindow() {
+        if (!TimerState.running) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            Toast.makeText(this, "Mini window is not supported on this phone", Toast.LENGTH_SHORT)
+                .show()
+            return
+        }
+        try {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(1, 1))
+                    .build()
+            )
+        } catch (e: IllegalStateException) {
+            Toast.makeText(this, "Mini window is switched off for this app", Toast.LENGTH_LONG)
+                .show()
         }
     }
 }
@@ -108,10 +140,36 @@ fun HomeScreen() {
         }
     }
 
-    if (TimerState.running) {
-        RunningScreen()
-    } else {
-        SetupScreen()
+    when {
+        TimerState.inMiniWindow -> MiniScreen()
+        TimerState.running -> RunningScreen()
+        else -> SetupScreen()
+    }
+}
+
+@Composable
+fun MiniScreen() {
+    val plan = TimerState.plan
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (TimerState.running) {
+            Text(formatTime(TimerState.remaining), fontSize = 40.sp)
+            val position = "${TimerState.currentIndex + 1}/${plan.size}"
+            Text(
+                if (TimerState.loop) "R${TimerState.round} · $position" else position,
+                style = MaterialTheme.typography.labelLarge
+            )
+        } else {
+            Text(
+                if (TimerState.finished) "Done" else "Stopped",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        }
     }
 }
 
@@ -145,12 +203,44 @@ fun RunningScreen() {
         if (next != null) {
             Text("Next: ${formatTime(next)}")
         }
-        Spacer(Modifier.height(32.dp))
-        OutlinedButton(onClick = {
-            context.startService(
-                Intent(context, TimerService::class.java).setAction(TimerService.ACTION_STOP)
-            )
-        }) { Text("Stop") }
+        Spacer(Modifier.height(28.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OptionToggle(
+                if (TimerState.keepAwake) "Stay on" else "Auto-off",
+                TimerState.keepAwake
+            ) {
+                TimerState.keepAwake = !TimerState.keepAwake
+                TimerState.persist()
+            }
+            OutlinedButton(
+                onClick = { (context as? MainActivity)?.enterMiniWindow() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Text("Mini") }
+            OutlinedButton(
+                onClick = {
+                    context.startService(
+                        Intent(context, TimerService::class.java)
+                            .setAction(TimerService.ACTION_STOP)
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Text("Stop") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (TimerState.keepAwake) "Screen stays on while the timer runs"
+            else "Screen may turn off; the timer keeps running",
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }
 
