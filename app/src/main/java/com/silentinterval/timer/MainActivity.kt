@@ -37,8 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -46,12 +49,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val systemIsDark =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        TimerState.loadSettings(this, systemIsDark)
+
         setContent {
-            MaterialTheme {
+            val dark = TimerState.darkMode
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     HomeScreen()
                 }
@@ -95,6 +110,11 @@ fun RunningScreen() {
     val context = LocalContext.current
     val plan = TimerState.plan
     val index = TimerState.currentIndex
+    val next: Int? = when {
+        index + 1 < plan.size -> plan[index + 1]
+        TimerState.loop && plan.isNotEmpty() -> plan[0]
+        else -> null
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -103,15 +123,17 @@ fun RunningScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            "Interval ${index + 1} of ${plan.size}",
-            style = MaterialTheme.typography.titleMedium
-        )
+        val heading = if (TimerState.loop) {
+            "Round ${TimerState.round} · Interval ${index + 1} of ${plan.size}"
+        } else {
+            "Interval ${index + 1} of ${plan.size}"
+        }
+        Text(heading, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(16.dp))
         Text(formatTime(TimerState.remaining), fontSize = 72.sp)
         Spacer(Modifier.height(16.dp))
-        if (index + 1 < plan.size) {
-            Text("Next: ${formatTime(plan[index + 1])}")
+        if (next != null) {
+            Text("Next: ${formatTime(next)}")
         }
         Spacer(Modifier.height(32.dp))
         OutlinedButton(onClick = {
@@ -170,6 +192,12 @@ fun IntervalList(modifier: Modifier) {
             Text("All intervals done.")
         }
         Spacer(Modifier.height(12.dp))
+        OptionsRow()
+        if (TimerState.loop) {
+            Spacer(Modifier.height(4.dp))
+            Text("Repeats until you press Stop", style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(
                 checked = TimerState.useSeconds,
@@ -183,7 +211,45 @@ fun IntervalList(modifier: Modifier) {
         TimerState.durations.indices.forEach { index -> IntervalRow(index) }
 
         TextButton(onClick = { TimerState.addInterval() }) { Text("+ Add interval") }
-        TextButton(onClick = { ChimePlayer.play() }) { Text("Test chime") }
+    }
+}
+
+@Composable
+fun OptionsRow() {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        OptionToggle(if (TimerState.darkMode) "Dark" else "Light", TimerState.darkMode) {
+            TimerState.darkMode = !TimerState.darkMode
+            TimerState.saveSettings(context)
+        }
+        OptionToggle(if (TimerState.loud) "Loud" else "Quiet", TimerState.loud) {
+            TimerState.loud = !TimerState.loud
+            TimerState.saveSettings(context)
+            ChimePlayer.play(TimerState.loud) // preview of the sound you just chose
+        }
+        OptionToggle(if (TimerState.loop) "Loop" else "Once", TimerState.loop) {
+            TimerState.loop = !TimerState.loop
+            TimerState.saveSettings(context)
+        }
+    }
+}
+
+@Composable
+fun RowScope.OptionToggle(label: String, on: Boolean, onClick: () -> Unit) {
+    val mod = Modifier
+        .weight(1f)
+        .height(40.dp)
+    if (on) {
+        Button(onClick = onClick, modifier = mod, contentPadding = PaddingValues(0.dp)) {
+            Text(label)
+        }
+    } else {
+        OutlinedButton(onClick = onClick, modifier = mod, contentPadding = PaddingValues(0.dp)) {
+            Text(label)
+        }
     }
 }
 
@@ -276,6 +342,8 @@ fun StartButton() {
                 val intent = Intent(context, TimerService::class.java)
                     .setAction(TimerService.ACTION_START)
                     .putExtra(TimerService.EXTRA_PLAN, plan.toIntArray())
+                    .putExtra(TimerService.EXTRA_LOOP, TimerState.loop)
+                    .putExtra(TimerService.EXTRA_LOUD, TimerState.loud)
                 ContextCompat.startForegroundService(context, intent)
             }
         },
