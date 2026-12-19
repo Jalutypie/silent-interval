@@ -61,6 +61,7 @@ object TimerState {
         loud = p.getBoolean("loud", false)
         loop = p.getBoolean("loop", false)
         useSeconds = p.getBoolean("seconds", false)
+        keepAwake = p.getBoolean("awake", true)
 
         p.getString("durations", null)?.let { saved ->
             durations.clear()
@@ -82,6 +83,7 @@ object TimerState {
             .putBoolean("loud", loud)
             .putBoolean("loop", loop)
             .putBoolean("seconds", useSeconds)
+            .putBoolean("awake", keepAwake)
             .putString("durations", durations.joinToString(","))
             .putString("presets", presetsToJson())
             .putString("selectedPreset", selectedPreset ?: "")
