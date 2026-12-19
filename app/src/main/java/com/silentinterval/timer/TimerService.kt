@@ -26,6 +26,8 @@ class TimerService : Service() {
         const val ACTION_START = "com.silentinterval.timer.START"
         const val ACTION_STOP = "com.silentinterval.timer.STOP"
         const val EXTRA_PLAN = "plan"
+        const val EXTRA_LOOP = "loop"
+        const val EXTRA_LOUD = "loud"
         private const val CHANNEL_ID = "timer"
         private const val NOTIFICATION_ID = 1
     }
@@ -40,7 +42,9 @@ class TimerService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 val plan = intent.getIntArrayExtra(EXTRA_PLAN)?.toList().orEmpty()
-                if (plan.isNotEmpty()) startTimer(plan) else stopSelf()
+                val loop = intent.getBooleanExtra(EXTRA_LOOP, false)
+                val loud = intent.getBooleanExtra(EXTRA_LOUD, false)
+                if (plan.isNotEmpty()) startTimer(plan, loop, loud) else stopSelf()
             }
             ACTION_STOP -> endTimer(completed = false)
             else -> stopSelf()
@@ -48,39 +52,53 @@ class TimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startTimer(plan: List<Int>) {
+    private fun startTimer(plan: List<Int>, loop: Boolean, loud: Boolean) {
         job?.cancel()
         TimerState.plan = plan
         TimerState.currentIndex = 0
         TimerState.remaining = plan[0]
+        TimerState.round = 1
         TimerState.finished = false
         TimerState.running = true
 
         createChannel()
         goForeground(buildNotification("Starting…"))
-        acquireWakeLock(plan.sum() * 1000L + 60_000L)
 
         job = scope.launch {
-            for (i in plan.indices) {
-                TimerState.currentIndex = i
-                val end = SystemClock.elapsedRealtime() + plan[i] * 1000L
-                var lastShown = -1
-                while (true) {
-                    val left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt()
-                        .coerceAtLeast(0)
-                    TimerState.remaining = left
-                    if (left != lastShown) {
-                        lastShown = left
-                        updateNotification("Interval ${i + 1} of ${plan.size} · ${formatTime(left)} left")
+            var round = 1
+            do {
+                TimerState.round = round
+                // Re-acquired every round so a looping timer never holds an endless lock.
+                acquireWakeLock(plan.sum() * 1000L + 60_000L)
+
+                for (i in plan.indices) {
+                    TimerState.currentIndex = i
+                    val end = SystemClock.elapsedRealtime() + plan[i] * 1000L
+                    var lastShown = -1
+                    while (true) {
+                        val left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt()
+                            .coerceAtLeast(0)
+                        TimerState.remaining = left
+                        if (left != lastShown) {
+                            lastShown = left
+                            updateNotification(statusText(loop, round, i, plan.size, left))
+                        }
+                        if (left <= 0) break
+                        delay(200)
                     }
-                    if (left <= 0) break
-                    delay(200)
+                    ChimePlayer.play(loud)
                 }
-                ChimePlayer.play()
-            }
+                round++
+            } while (loop)
+
             delay(2500) // let the last chime finish before the service stops
             endTimer(completed = true)
         }
+    }
+
+    private fun statusText(loop: Boolean, round: Int, i: Int, count: Int, left: Int): String {
+        val prefix = if (loop) "Round $round · " else ""
+        return "${prefix}Interval ${i + 1} of $count · ${formatTime(left)} left"
     }
 
     private fun endTimer(completed: Boolean) {
